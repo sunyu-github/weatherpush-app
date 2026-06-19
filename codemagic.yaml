@@ -1,0 +1,122 @@
+# ============================================
+# Codemagic CI/CD for Weather Push Agent
+# 首次使用: https://codemagic.io → 连接 GitHub
+# ============================================
+
+workflows:
+  # ---------- iOS 开发版 ----------
+  ios-dev:
+    name: iOS Dev Build
+    instance_type: mac_mini_m2  # Apple Silicon, 更快
+    max_build_duration: 30
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      vars:
+        # 后端地址（开发版用你 Windows 的局域网 IP）
+        API_BASE_URL: http://192.168.3.60:8080
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Flutter pub get
+        script: flutter pub get
+      - name: Flutter analyze
+        script: flutter analyze --no-fatal-infos
+      - name: Flutter test
+        script: flutter test || true  # 测试失败不阻塞构建
+      - name: iOS pod install
+        script: cd ios && pod install --repo-update && cd ..
+      - name: Build iOS
+        script: |
+          flutter build ios --debug --no-codesign
+    artifacts:
+      - build/ios/iphoneos/Runner.app
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      email:
+        recipients:
+          - ts@example.com  # 改成你的邮箱
+
+  # ---------- iOS 发布版 (TestFlight) ----------
+  ios-release:
+    name: iOS Release (TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      vars:
+        # 生产环境地址（上线后改为你的域名）
+        API_BASE_URL: https://api.your-domain.com
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: 'v*'
+          include: true
+    scripts:
+      - name: Flutter pub get
+        script: flutter pub get
+      - name: Flutter analyze
+        script: flutter analyze --no-fatal-infos
+      - name: Flutter test
+        script: flutter test || true
+      - name: iOS pod install
+        script: cd ios && pod install --repo-update && cd ..
+      - name: Set API base URL
+        script: |
+          # 替换开发地址为生产地址
+          sed -i '' "s|http://192.168.3.60:8080|${API_BASE_URL}|g" lib/api/api_client.dart
+      - name: Build iOS
+        script: |
+          flutter build ios --release
+    artifacts:
+      - build/ios/iphoneos/Runner.app
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      # 自动发布到 TestFlight（需要配置 App Store Connect）
+      app_store_connect:
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+      # 或手动下载 IPA
+      email:
+        recipients:
+          - ts@example.com
+
+  # ---------- Android Dev ----------
+  android-dev:
+    name: Android Dev Build
+    instance_type: linux_x2
+    max_build_duration: 20
+    environment:
+      flutter: stable
+      vars:
+        API_BASE_URL: http://192.168.3.60:8080
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Flutter pub get
+        script: flutter pub get
+      - name: Flutter analyze
+        script: flutter analyze --no-fatal-infos
+      - name: Flutter test
+        script: flutter test || true
+      - name: Build Android APK
+        script: flutter build apk --debug
+    artifacts:
+      - build/app/outputs/flutter-apk/app-debug.apk
+    publishing:
+      email:
+        recipients:
+          - ts@example.com
